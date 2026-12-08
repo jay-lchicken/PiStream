@@ -33,6 +33,16 @@ sudo cat /var/lib/pistream/setup-code
 
 The dashboard walks through administrator setup, operating mode, hardware, network, source or server selection, stream quality, and testing. Tailscale is optional. Approve its installation and enrollment from the Network page when you are ready.
 
+## Build a package on your Mac
+
+Install Node.js 22.12 or newer with npm, Python 3 with pip, and `dpkg` (`brew install dpkg`). From the root of the checkout, run:
+
+```sh
+./build.sh
+```
+
+The script installs the frontend dependencies, builds the dashboard, and writes `dist/pistream_0.1.0_arm64.deb`. Copy that file to your 64-bit Raspberry Pi and install it with `apt` as shown above. The build script defaults to ARM64 on macOS and to the native Debian architecture on Linux. Set `PISTREAM_ARCH=amd64` to target an AMD64 device.
+
 ## Develop and verify
 
 On supported Linux, including an Ubuntu VM without HDMI hardware:
