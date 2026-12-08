@@ -6,17 +6,19 @@ PiStream sends HDMI video and audio between Linux devices on the same LAN or pri
 
 ## Install from a checkout
 
-Use Debian 12 or 13, Raspberry Pi OS 64-bit Bookworm or Trixie, or Ubuntu 24.04 on AMD64 or ARM64. Source builds need Node.js 22.12 or newer, npm, and access to package registries. A prebuilt Debian package needs only the target distribution's native repositories.
+Use Debian 12 or 13, Raspberry Pi OS 64-bit Bookworm or Trixie, or Ubuntu 24.04 on AMD64 or ARM64. Sign in as a regular user with `sudo` access. A first install from source needs internet access to download build and runtime dependencies.
 
-From the root of this checkout:
+Run this from the root of the checkout.
 
 ```sh
-npm --prefix frontend install
-npm --prefix frontend run build
 sudo ./packaging/install.sh
 ```
 
-With an architecture-matched package built by CI or the package script:
+The installer installs the frontend dependencies from `frontend/package-lock.json` with `npm ci` and runs `npm run build` as your regular user. It then builds and installs the Debian package. For the dashboard build, it uses Node.js 22.12 or newer and npm if available, or downloads a checksum-verified copy of Node.js 22 with npm and removes it afterward.
+
+The installer reuses an existing matching package in `dist/` or an already built dashboard in `frontend/dist/`.
+
+If you already have an architecture-matched `.deb`, you can install it directly with `apt`. The package includes the built dashboard.
 
 ```sh
 sudo apt install ./pistream_0.1.0_arm64.deb
