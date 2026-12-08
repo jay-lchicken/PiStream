@@ -1,4 +1,5 @@
 """Pure Python contract checks that can run without Linux media dependencies."""
+from contextlib import nullcontext
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -8,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
+from pistream.media import video_dimensions
 from pistream.transport import SRT
 
 
@@ -29,6 +31,27 @@ class FakeGst:
 
 
 class NativeContracts(unittest.TestCase):
+    def test_video_dimensions_accept_plain_and_wrapped_gstreamer_structures(self):
+        class Structure:
+            def get_int(self, field):
+                return (True, 1920) if field == "width" else (False, 0)
+
+        class Caps:
+            def __init__(self, structure):
+                self.structure = structure
+
+            def get_size(self):
+                return int(self.structure is not None)
+
+            def get_structure(self, index):
+                return self.structure
+
+        structure = Structure()
+        self.assertEqual(video_dimensions(Caps(structure)), (1920, None))
+        self.assertEqual(video_dimensions(Caps(nullcontext(structure))), (1920, None))
+        self.assertEqual(video_dimensions(Caps(None)), (None, None))
+        self.assertEqual(video_dimensions(None), (None, None))
+
     def test_listener_uses_only_configured_address(self):
         element = FakeElement()
         SRT.configure(FakeGst, element, {"role": "server", "listen_ip": "192.168.10.4", "srt_port": 9000,

@@ -394,6 +394,10 @@ def create_app(*, data_dir=None, static_dir=None, active_port=None, demo=None):
     async def stats():
         return stream.stats
 
+    @app.get(f"{API}/stream/preview", dependencies=[Depends(auth)])
+    async def preview():
+        return {"jpeg": stream.latest_preview()}
+
     @app.get(f"{API}/tailscale/status", dependencies=[Depends(auth)])
     async def tail_status():
         return await tail.status()

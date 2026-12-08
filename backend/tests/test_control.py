@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import contextmanager
+import time
 
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -54,6 +55,24 @@ def test_api_and_setup(tmp_path, monkeypatch):
         with client.websocket_connect("/ws/events", headers={"origin": "http://127.0.0.1"}) as websocket:
             assert websocket.receive_json()["device"] == "Attic"
         assert client.post("/api/v1/config/reset", headers={"X-PiStream": "1"}, json={"confirm": "reset"}).status_code == 422
+
+
+def test_received_video_preview_requires_session_and_expires(tmp_path, monkeypatch):
+    with appliance(tmp_path, monkeypatch) as (app, client):
+        stream = app.state.stream
+        stream.state = "STREAMING"
+        stream.preview = (time.monotonic(), "cGljdHVyZQ==")
+        url = "/api/v1/stream/preview"
+        assert client.get(url).status_code == 401
+        onboard(app, client)
+        response = client.get(url)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"jpeg": "cGljdHVyZQ=="}
+        stream.preview = (time.monotonic() - 3, "cGljdHVyZQ==")
+        assert client.get(url).json() == {"jpeg": None}
+        stream.preview = (time.monotonic(), "cGljdHVyZQ==")
+        assert client.post("/api/v1/stream/stop", headers={"X-PiStream": "1"}).status_code == 200
+        assert client.get(url).json() == {"jpeg": None}
 
 
 def test_revocation_and_restore(tmp_path, monkeypatch):

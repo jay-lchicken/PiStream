@@ -1,6 +1,7 @@
 """GStreamer worker. The API supplies settings over stdin, never as process arguments."""
 from __future__ import annotations
 
+from base64 import b64encode
 import json
 import os
 import queue
@@ -8,12 +9,14 @@ import signal
 import sys
 import threading
 import time
+from contextlib import nullcontext
 
 from .transport import SRT
 
 
 ENCODERS = ("v4l2h264enc", "vah264enc", "vah264lpenc", "vaapih264enc", "nvh264enc", "x264enc", "openh264enc")
 DECODERS = ("v4l2slh264dec", "v4l2h264dec", "vah264dec", "vaapih264dec", "nvh264dec", "avdec_h264", "openh264dec")
+PREVIEW_ELEMENTS = ("videorate", "videoscale", "jpegenc", "appsink")
 
 
 class TransportError(RuntimeError):
@@ -43,6 +46,17 @@ def set_if_present(element, prop, value):
         element.set_property(prop, value)
 
 
+def video_dimensions(caps):
+    if caps is None or not caps.get_size():
+        return None, None
+    structure = caps.get_structure(0)
+    # Some gst-python releases return a context manager for borrowed structures.
+    with (structure if hasattr(structure, "__enter__") else nullcontext(structure)) as fmt:
+        has_width, width = fmt.get_int("width")
+        has_height, height = fmt.get_int("height")
+        return width if has_width else None, height if has_height else None
+
+
 def video_output(config):
     mode = config["render"]
     if mode == "fake":
@@ -50,6 +64,26 @@ def video_output(config):
     if mode == "desktop":
         return "gtksink name=screen sync=true async=false"
     return "kmssink name=screen sync=true async=false force-modesetting=true"
+
+
+def with_video_preview(gst, output, *, passthrough=False):
+    if len(available(gst, PREVIEW_ELEMENTS)) != len(PREVIEW_ELEMENTS):
+        return output
+    decode_preview = ""
+    queue_depth = 1
+    if passthrough:
+        decoder = next(iter(available(gst, ("avdec_h264", "openh264dec"))), None)
+        if decoder is None:
+            return output
+        decode_preview = f"h264parse ! {decoder} ! "
+        queue_depth = 15
+    return (
+        f"tee name=video_split video_split. ! queue ! {output} "
+        f"video_split. ! queue max-size-buffers={queue_depth} max-size-bytes=0 max-size-time=0 leaky=downstream "
+        f"! {decode_preview}videorate drop-only=true max-rate=4 ! videoscale add-borders=true ! videoconvert "
+        "! video/x-raw,format=I420,width=480,height=270,pixel-aspect-ratio=1/1 ! jpegenc quality=60 "
+        "! appsink name=preview max-buffers=1 drop=true sync=false async=false wait-on-eos=false"
+    )
 
 
 def build(gst, config, codec):
@@ -75,18 +109,23 @@ def build(gst, config, codec):
             if capture_format in {"YUY2", "NV12", "UYVY", "I420"}:
                 fmt += f",format={capture_format}"
         video = f"{source} ! {fmt},width={width},height={height},framerate={fps}/1"
-        if codec != "passthrough":
+        mux_input = "identity name=video_frames ! queue ! mux."
+        if codec == "passthrough":
+            video += " ! h264parse config-interval=-1"
+        else:
             if capture_format == "mjpeg":
                 video += " ! jpegdec"
             raw = "NV12" if codec.startswith(("va", "v4l2", "nv")) else "I420"
-            video += f" ! videoconvert ! video/x-raw,format={raw} ! {codec} name=codec"
+            mux_input = (f"videoconvert ! video/x-raw,format={raw} ! {codec} name=codec "
+                         f"! h264parse config-interval=-1 ! {mux_input}")
+        video += f" ! {with_video_preview(gst, mux_input, passthrough=codec == 'passthrough')}"
         aac = next(iter(available(gst, ("voaacenc", "avenc_aac", "fdkaacenc"))), None)
         if audio and not aac:
             raise RuntimeError("Install a GStreamer AAC encoder (voaacenc or avenc_aac).")
         pipeline_text = (
             "mpegtsmux name=mux alignment=7 pat-interval=4500 pmt-interval=4500 "
             "! srtsink name=transport wait-for-connection=false sync=false async=false "
-            f"{video} ! h264parse config-interval=-1 ! identity name=video_frames ! queue ! mux."
+            f"{video}"
         )
         if audio:
             source = "audiotestsrc is-live=true wave=sine freq=440 volume=0.1" if config["source"] == "test" else "alsasrc name=audio_input"
@@ -121,6 +160,7 @@ def build(gst, config, codec):
                 set_if_present(encoder, "key-int-max", fps)
     else:
         sink = "fakesink sync=true async=false" if config["render"] == "fake" else "alsasink name=audio_output sync=true async=false"
+        output = with_video_preview(gst, output)
         pipeline_text = (
             "srtsrc name=transport ! tsdemux name=demux latency=0 "
             f"demux. ! video/x-h264 ! queue ! h264parse ! {codec} ! videoconvert "
@@ -212,6 +252,7 @@ def stream(gst, config, codec, stopped, commands):
         return (address.get_address().to_string(), address.get_port())
 
     transport = pipeline.get_by_name("transport")
+    preview = pipeline.get_by_name("preview")
     desktop = None
     started = last_sample = last_frame = time.monotonic()
     previous_frames = previous_bytes = 0
@@ -256,6 +297,13 @@ def stream(gst, config, codec, stopped, commands):
             if frames and not ready_sent:
                 emit(event="ready", codec=codec)
                 ready_sent = True
+            if preview is not None and ready_sent:
+                sample = preview.emit("try-pull-sample", 0)
+                if sample is not None:
+                    buffer = sample.get_buffer()
+                    size = buffer.get_size()
+                    if 0 < size <= 128 * 1024:
+                        emit(event="preview", jpeg=b64encode(buffer.extract_dup(0, size)).decode("ascii"))
             if config["role"] == "idle" or now - last_sample < 1:
                 continue
             if frames != previous_frames:
@@ -283,13 +331,12 @@ def stream(gst, config, codec, stopped, commands):
                         stats[key] = value
             video = pipeline.get_by_name("video_frames")
             caps = video.get_static_pad("src").get_current_caps()
-            fmt = caps.get_structure(0) if caps and caps.get_size() else None
+            width, height = video_dimensions(caps)
             emit(event="stats", video_frames=frames, audio_buffers=counts["audio"],
                  fps=round((frames - previous_frames) / dt, 1),
                  video_kbps=round((counts["bytes"] - previous_bytes) * 8 / dt / 1000, 1)
                  if config["role"] == "server" else None,
-                 width=fmt.get_value("width") if fmt and fmt.has_field("width") else None,
-                 height=fmt.get_value("height") if fmt and fmt.has_field("height") else None,
+                 width=width, height=height,
                  clients=len(clients) if config["role"] == "server" else None, transport=stats,
                  av_pts_delta_ms=round((last_video_pts - last_audio_pts) / gst.MSECOND, 1)
                  if last_video_pts is not None and last_audio_pts is not None else None)

@@ -39,12 +39,20 @@ class Stream:
         self.codec = None
         self.binding = None
         self.stats = {}
+        self.preview = None
         self.lock = asyncio.Lock()
 
     def status(self):
         return {"state": self.state, "error": self.error, "codec": self.codec,
                 "binding": self.binding, "role": self.config.role if self.config else None,
                 "srt_port": self.config.srt_port if self.config and self.config.role == "server" else None}
+
+    def latest_preview(self):
+        if self.state == "STREAMING" and self.preview is not None:
+            sampled, jpeg = self.preview
+            if time.monotonic() - sampled < 2:
+                return jpeg
+        return None
 
     async def start(self, config):
         async with self.lock:
@@ -56,6 +64,7 @@ class Stream:
                 raise ValueError("Headless test output requires PISTREAM_DEMO=1.")
             self.config = config
             self.stats = {}
+            self.preview = None
             self.codec = self.error = self.binding = None
             self.state = "STARTING" if config.role == "server" else "CONNECTING"
             self.task = asyncio.create_task(self.run())
@@ -73,6 +82,7 @@ class Stream:
             self.task = self.config = None
             self.state = "IDLE"
             self.stats = {}
+            self.preview = None
             self.codec = self.error = self.binding = None
 
     async def set_volume(self, volume, muted):
@@ -144,6 +154,7 @@ class Stream:
             sys.executable, "-m", "pistream.media",
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
+            limit=256 * 1024,  # Allow a base64-encoded preview frame on one line.
             env={**os.environ, "GST_DEBUG": "0"},
         )
         try:
@@ -207,6 +218,8 @@ class Stream:
                         }:
                             raise RuntimeError("The streaming interface address changed. Rebinding.")
                         self.stats = event
+                    elif kind == "preview" and self.state == "STREAMING":
+                        self.preview = (time.monotonic(), event["jpeg"])
                     elif kind == "warning":
                         self.journal.add("warning", event["message"])
                     elif kind == "error":
@@ -217,6 +230,7 @@ class Stream:
                 self.error = str(exc) or "The GStreamer worker stopped responding."
                 self.journal.add("error", self.error)
             finally:
+                self.preview = None
                 await self.close_worker(self.process)
                 self.process = None
             self.stats = {}

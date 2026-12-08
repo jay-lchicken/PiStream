@@ -34,12 +34,13 @@ export type Job = { state: string; message: string | null; auth_url: string | nu
 export type Tail = { installed: boolean; service_running: boolean; state: string; ip: string | null; hostname: string;
   tailnet: string | null; peers: { name: string; online: boolean; address: string; connection: string | null }[]; job: Job }
 
-export async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+export async function request<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
     method,
     headers: { "Content-Type": "application/json", "X-PiStream": "1" },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
+    signal,
   })
   const data = await response.json()
   if (!response.ok) {

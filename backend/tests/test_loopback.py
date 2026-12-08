@@ -1,11 +1,12 @@
 """Real test-pattern SRT, MPEG-TS and AAC with a headless GStreamer sink."""
 import asyncio
+from base64 import b64decode
 import socket
 
 import pytest
 
 from pistream.config import Settings
-from pistream.media import available, gstreamer
+from pistream.media import PREVIEW_ELEMENTS, available, gstreamer
 from pistream.stream import Journal, Stream
 
 
@@ -18,6 +19,7 @@ def test_audio_video_and_recovery(encrypted):
     required = ("srtsrc", "srtsink", "mpegtsmux", "tsdemux", "x264enc", "avdec_h264", "avdec_aac", "voaacenc")
     if set(available(gst, required)) != set(required):
         pytest.skip("Install native SRT, codec and AAC GStreamer plugins.")
+    has_preview = len(available(gst, PREVIEW_ELEMENTS)) == len(PREVIEW_ELEMENTS)
 
     async def peers():
         return set()
@@ -44,12 +46,18 @@ def test_audio_video_and_recovery(encrypted):
         try:
             await sender.start(source)
             await wait_until(lambda: sender.state == "STREAMING", sender, receiver)
+            if has_preview:
+                await wait_until(sender.latest_preview, sender, receiver)
+                assert b64decode(sender.latest_preview()).startswith(b"\xff\xd8\xff")
             await receiver.start(target)
             await wait_until(lambda: receiver.stats.get("audio_buffers", 0) > 20 and receiver.stats.get("video_frames", 0) > 20, sender, receiver)
             assert receiver.stats["width"] == 640
             assert receiver.stats["height"] == 360
             assert abs(receiver.stats["av_pts_delta_ms"]) < 2000
             assert sender.stats["clients"] == 1
+            if has_preview:
+                await wait_until(receiver.latest_preview, sender, receiver)
+                assert b64decode(receiver.latest_preview()).startswith(b"\xff\xd8\xff")
             await sender.stop()
             await wait_until(lambda: receiver.state != "STREAMING", sender, receiver)
             await sender.start(source)

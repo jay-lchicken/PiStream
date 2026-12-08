@@ -110,6 +110,45 @@ function Auth({ session, onDone }: { session: Session; onDone: () => Promise<voi
   </Card></div></div>
 }
 
+function VideoPreview({ role, stream }: { role: Config["role"]; stream?: Status["stream"] }) {
+  const streaming = stream?.state === "STREAMING" && stream.role === role
+  const transmitter = role === "server"
+  const [jpeg, setJpeg] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!streaming) {
+      setJpeg(null)
+      return
+    }
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function refresh() {
+      try {
+        if (!document.hidden) {
+          const frame = await request<{ jpeg: string | null }>("/stream/preview", "GET", undefined, controller.signal)
+          if (!controller.signal.aborted) setJpeg(frame.jpeg)
+        }
+      } catch {
+        if (!controller.signal.aborted) setJpeg(null)
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 250)
+      }
+    }
+
+    void refresh()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [streaming])
+
+  return <Card title={transmitter ? "Input preview" : "Received video"} icon={<Monitor size={17} />}>
+    <div className="video-preview">
+      {streaming && jpeg ? <img src={`data:image/jpeg;base64,${jpeg}`} alt={transmitter ? "Live transmitter input" : "Live video received by PiStream"} /> :
+        <p role="status">{streaming ? "Waiting for preview frames…" :
+          transmitter ? "Start the transmitter to preview its video input." : "The preview appears when the receiver gets video."}</p>}
+    </div>
+  </Card>
+}
+
 function Overview({ config, status, go, action, disabled }: {
   config: Config; status: Status | null; go: (page: Page) => void; action: () => void; disabled: boolean;
 }) {
@@ -145,6 +184,7 @@ function Overview({ config, status, go, action, disabled }: {
       </div>
       <Rows><Row label="CPU temperature">{metric(system?.temperature_c, " °C")}</Row><Row label="System uptime">{uptime(system?.uptime_seconds)}</Row></Rows>
     </Card></div>
+    <VideoPreview role={config.role} stream={status?.stream} />
     <div className="stat-grid">{tiles.map(({ icon: Icon, label, value }) => <Card className="stat" key={label}><Icon size={17} />
       <span>{label}</span><strong className={value === "Unavailable" ? "unavailable" : ""}>{value}</strong></Card>)}</div>
     <div className="overview-grid lower"><Card title="Stream details" icon={<Cable size={17} />}>
@@ -452,6 +492,7 @@ function Wizard({ config, edit, status, hardware, discovery, tail, run, busy, re
         {index === 7 && <p>{config.name} is configured as an HDMI {config.role === "server" ? "transmitter" : "receiver"}. You can change these settings from the dashboard.</p>}
       </Card>
       {index === 3 && <NetworkPanel tail={tail} interfaces={hardware?.interfaces ?? []} run={run} refresh={refreshTail} busy={busy} />}
+      {index === 6 && <VideoPreview role={config.role} stream={status?.stream} />}
       <div className="wizard-actions"><Button variant="outline" disabled={!index || busy} onClick={() => advance(index)}><ArrowLeft size={16} />Back</Button>
         <Button disabled={busy} onClick={() => advance(index + 2, index === 7)}>{index === 7 ? "Open dashboard" : "Continue"}<ArrowRight size={16} /></Button></div>
       </div>
