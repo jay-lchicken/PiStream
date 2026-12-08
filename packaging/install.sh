@@ -38,8 +38,8 @@ build_frontend() (
 
     sudo -H -u "$run_as" -- sh -c '
         export PATH="${2:+$2:}$PATH"
-        cd "$1" && npm ci --include=dev --include=optional && npm run build
-    ' sh "$root/frontend" "$node_bin"
+        exec "$1" --frontend-only
+    ' sh "$root/build.sh" "$node_bin"
 )
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -60,7 +60,7 @@ if [ ! -f "$package" ]; then
         build_frontend
     fi
     apt-get install -y --no-install-recommends python3-pip dpkg
-    "$root/packaging/build-deb.sh"
+    "$root/build.sh" --package-only
 fi
 apt-get install -y "$package"
 port=$(runuser -u pistream -- env PYTHONPATH=/opt/pistream/backend /opt/pistream/venv/bin/python -c 'from pistream.store import Store; print(Store("/var/lib/pistream").config().dashboard_port)')

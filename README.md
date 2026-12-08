@@ -14,7 +14,7 @@ Run this from the root of the checkout.
 sudo ./packaging/install.sh
 ```
 
-The installer installs the frontend dependencies from `frontend/package-lock.json` with `npm ci` and runs `npm run build` as your regular user. It then builds and installs the Debian package. For the dashboard build, it uses Node.js 22.12 or newer and npm if available, or downloads a checksum-verified copy of Node.js 22 with npm and removes it afterward.
+The installer uses `build.sh` to build the dashboard as your regular user and create the Debian package, then installs the package with `apt`. For the dashboard build, it uses Node.js 22.12 or newer and npm if available, or downloads a checksum-verified copy of Node.js 22 with npm and removes it afterward.
 
 The installer reuses an existing matching package in `dist/` or an already built dashboard in `frontend/dist/`.
 
