@@ -1,0 +1,36 @@
+[Unit]
+Description=PiStream HDMI streaming appliance
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pistream
+Group=pistream
+SupplementaryGroups=audio video render
+WorkingDirectory=/opt/pistream
+Environment=PISTREAM_DATA=/var/lib/pistream
+Environment=PISTREAM_STATIC=/opt/pistream/frontend
+Environment=PYTHONPATH=/opt/pistream/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PISTREAM_BIND=0.0.0.0
+EnvironmentFile=-/etc/pistream/pistream.env
+ExecStart=/opt/pistream/venv/bin/python -m pistream
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=12
+KillMode=mixed
+StateDirectory=pistream
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Run an approved PiStream Tailscale operation
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I /opt/pistream/libexec/tailscale-helper.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+CollectMode=inactive-or-failed
+RuntimeMaxSec=630
+PrivateTmp=yes
+ProtectHome=yes
+UMask=0077

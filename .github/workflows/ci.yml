@@ -1,0 +1,63 @@
+name: PiStream CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 -m unittest discover -s tests -v
+      - run: ./scripts/install-test-dependencies.sh
+      - name: Backend and media loopback tests
+        run: |
+          PYTHONPATH=backend .venv/bin/python -m pistream.media --probe
+          for plugin in srtsrc srtsink x264enc avdec_h264 avdec_aac voaacenc; do gst-inspect-1.0 "$plugin" >/dev/null; done
+          PYTHONPATH=backend .venv/bin/python -m pytest -q backend/tests
+      - working-directory: frontend
+        run: |
+          npm install
+          npm run build
+          npm test
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+        env:
+          PISTREAM_PYTHON: ${{ github.workspace }}/.venv/bin/python
+  packages:
+    needs: verify
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm --prefix frontend install && npm --prefix frontend run build
+      - run: ./packaging/build-deb.sh
+      - name: Verify package, service startup and preservation on removal
+        run: ./scripts/package-smoke.sh "$PWD"/dist/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pistream-${{ matrix.arch }}
+          path: dist/*.deb
+          if-no-files-found: error

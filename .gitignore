@@ -1,0 +1,11 @@
+.venv/
+.pistream/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+node_modules/
+dist/
+playwright-report/
+test-results/
+.DS_Store

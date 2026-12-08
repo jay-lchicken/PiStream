@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ -d /run/systemd/system ]; then
+    deb-systemd-invoke stop pistream.service pistream-tailscale.socket >/dev/null || true
+    systemctl stop 'pistream-tailscale@*.service' || true
+fi

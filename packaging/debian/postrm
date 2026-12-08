@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+    remove|purge)
+        rm -rf -- /opt/pistream/venv
+        if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+        ;;
+esac
+if [ "${1:-}" = purge ]; then
+    deb-systemd-helper purge pistream.service pistream-tailscale.socket >/dev/null || true
+    rm -rf -- /var/lib/pistream
+fi

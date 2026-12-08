@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pistream"
+version = "0.1.0"
+description = "Self-hosted HDMI over SRT appliance"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dynamic = ["dependencies"]
+
+[project.scripts]
+pistream = "pistream.__main__:main"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

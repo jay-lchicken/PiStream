@@ -1,0 +1,15 @@
+[Unit]
+Description=Restricted PiStream Tailscale management socket
+
+[Socket]
+ListenStream=/run/pistream-tailscale.sock
+SocketUser=root
+SocketGroup=pistream
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+Backlog=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

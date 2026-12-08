@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+if [ "${1:-}" = configure ]; then
+    if ! getent passwd pistream >/dev/null; then
+        adduser --system --group --home /var/lib/pistream --no-create-home pistream
+    fi
+    for group in video audio render; do
+        getent group "$group" >/dev/null || addgroup --system "$group"
+        adduser pistream "$group" >/dev/null
+    done
+    install -d -m 0700 -o pistream -g pistream /var/lib/pistream
+    /usr/bin/python3 -m venv --upgrade --system-site-packages /opt/pistream/venv
+    abi=$(/usr/bin/python3 -c 'import sys; print(f"{sys.version_info.major}{sys.version_info.minor}")')
+    /opt/pistream/venv/bin/python -m pip install --no-index --no-cache-dir --ignore-installed --find-links="/opt/pistream/wheels/$abi" -r /opt/pistream/backend/requirements.txt
+    if command -v deb-systemd-helper >/dev/null; then
+        deb-systemd-helper unmask pistream.service pistream-tailscale.socket >/dev/null || true
+        if deb-systemd-helper debian-installed pistream.service; then
+            deb-systemd-helper was-enabled pistream.service && deb-systemd-helper enable pistream.service >/dev/null || true
+        else
+            deb-systemd-helper enable pistream.service >/dev/null
+        fi
+        if deb-systemd-helper debian-installed pistream-tailscale.socket; then
+            deb-systemd-helper was-enabled pistream-tailscale.socket && deb-systemd-helper enable pistream-tailscale.socket >/dev/null || true
+        else
+            deb-systemd-helper enable pistream-tailscale.socket >/dev/null
+        fi
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        deb-systemd-invoke start pistream-tailscale.socket pistream.service >/dev/null
+    fi
+fi
