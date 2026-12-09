@@ -157,6 +157,27 @@ def test_scoped_discovery_validation():
     assert asyncio.run(resolve_server("127.0.0.1", set())) == "127.0.0.1"
 
 
+def test_receiver_output_with_and_without_an_hdmi_display(monkeypatch):
+    from pistream import system
+
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(system, "displays", lambda: [])
+    stream = Stream(Journal(), None)
+    config = Settings(role="client")
+    assert asyncio.run(stream.output(config)) == {"render": "browser"}
+    with pytest.raises(ValueError, match="Browser preview"):
+        asyncio.run(stream.output(config.model_copy(update={"render": "kms"})))
+
+    display = {"id": "HDMI-A-1", "connector_id": 12}
+    monkeypatch.setattr(system, "displays", lambda: [display])
+    assert asyncio.run(stream.output(config)) == {"render": "kms"}
+    assert asyncio.run(stream.output(config.model_copy(update={"display": display["id"]}))) == {
+        "render": "kms", **display,
+    }
+    assert asyncio.run(stream.output(Settings(role="client", render="browser"))) == {"render": "browser"}
+
+
 def test_supervisor_retries_and_stops(monkeypatch):
     async def peers():
         return set()

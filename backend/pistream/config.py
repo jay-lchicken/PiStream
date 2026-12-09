@@ -31,7 +31,7 @@ class Settings(InputModel):
     audio_output: str = "default"
     audio_enabled: bool = True
     display: str = "auto"
-    render: Literal["auto", "kms", "desktop", "fake"] = "auto"
+    render: Literal["auto", "kms", "desktop", "browser", "fake"] = "auto"
     idle_screen: Literal["off", "black", "pattern"] = "black"
     volume: int = Field(100, ge=0, le=150)
     muted: bool = False

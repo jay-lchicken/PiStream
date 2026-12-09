@@ -100,14 +100,16 @@ class Stream:
         render = config.render
         if render == "auto":
             render = "desktop" if os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY") else "kms"
-        if render == "fake":
+        if render in {"browser", "fake"}:
             return {"render": render}
         choices = await system.desktop_displays() if render == "desktop" else system.displays()
+        if config.render == "auto" and config.display == "auto" and not choices:
+            return {"render": "browser"}
         selected = next((item for item in choices if item["id"] == config.display), None)
         if config.display != "auto" and not selected:
             raise ValueError("The selected display is unavailable.")
         if render == "kms" and not choices:
-            raise ValueError("A connected DRM/KMS display was not detected.")
+            raise ValueError("A connected DRM/KMS display was not detected. Connect a display or select Browser preview.")
         return {"render": render, **(selected or {})}
 
     async def worker_config(self, config):
@@ -181,12 +183,14 @@ class Stream:
             await process.wait()
 
     async def retry(self, seconds, ready, config):
-        if config.role != "client" or config.idle_screen == "off" or config.render == "fake":
+        if config.role != "client" or config.idle_screen == "off" or config.render in {"browser", "fake"}:
             await asyncio.sleep(seconds)
             return
         idle = None
         try:
-            idle = await self.open_worker({**config.model_dump(), **await self.output(config), "role": "idle"})
+            output = await self.output(config)
+            if output["render"] != "browser":
+                idle = await self.open_worker({**config.model_dump(), **output, "role": "idle"})
         except (OSError, ValueError):
             pass
         try:

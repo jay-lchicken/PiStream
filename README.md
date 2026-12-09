@@ -21,8 +21,8 @@ The installer reuses an existing matching package in `dist/` or an already built
 If you already have an architecture-matched `.deb`, you can install it directly with `apt`. The package includes the built dashboard.
 
 ```sh
-sudo apt install ./pistream_0.1.0_arm64.deb
-# On an AMD64 device, install pistream_0.1.0_amd64.deb instead.
+sudo apt install ./pistream_0.2.0_arm64.deb
+# On an AMD64 device, install pistream_0.2.0_amd64.deb instead.
 ```
 
 The services are enabled at installation. Open `http://DEVICE_IP:8080/`. Read the one-time setup code on the device:
@@ -41,7 +41,7 @@ Install Node.js 22.12 or newer with npm, Python 3 with pip, and `dpkg` (`brew in
 ./build.sh
 ```
 
-The script installs the frontend dependencies, builds the dashboard, and writes `dist/pistream_0.1.0_arm64.deb`. Copy that file to your 64-bit Raspberry Pi and install it with `apt` as shown above. The build script defaults to ARM64 on macOS and to the native Debian architecture on Linux. Set `PISTREAM_ARCH=amd64` to target an AMD64 device.
+The script installs the frontend dependencies, builds the dashboard, and writes `dist/pistream_0.2.0_arm64.deb`. Copy that file to your 64-bit Raspberry Pi and install it with `apt` as shown above. The build script defaults to ARM64 on macOS and to the native Debian architecture on Linux. Set `PISTREAM_ARCH=amd64` to target an AMD64 device.
 
 ## Develop and verify
 

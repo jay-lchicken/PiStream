@@ -59,15 +59,17 @@ def video_dimensions(caps):
 
 def video_output(config):
     mode = config["render"]
-    if mode == "fake":
+    if mode in {"browser", "fake"}:
         return "fakesink name=screen sync=true async=false"
     if mode == "desktop":
         return "gtksink name=screen sync=true async=false"
     return "kmssink name=screen sync=true async=false force-modesetting=true"
 
 
-def with_video_preview(gst, output, *, passthrough=False):
+def with_video_preview(gst, output, *, passthrough=False, required=False):
     if len(available(gst, PREVIEW_ELEMENTS)) != len(PREVIEW_ELEMENTS):
+        if required:
+            raise RuntimeError("Browser preview needs the GStreamer base and good plugins.")
         return output
     decode_preview = ""
     queue_depth = 1
@@ -159,8 +161,9 @@ def build(gst, config, codec):
                 set_if_present(encoder, "keyframe-period", fps)
                 set_if_present(encoder, "key-int-max", fps)
     else:
-        sink = "fakesink sync=true async=false" if config["render"] == "fake" else "alsasink name=audio_output sync=true async=false"
-        output = with_video_preview(gst, output)
+        sink = ("fakesink sync=true async=false" if config["render"] in {"browser", "fake"}
+                else "alsasink name=audio_output sync=true async=false")
+        output = with_video_preview(gst, output, required=config["render"] == "browser")
         pipeline_text = (
             "srtsrc name=transport ! tsdemux name=demux latency=0 "
             f"demux. ! video/x-h264 ! queue ! h264parse ! {codec} ! videoconvert "

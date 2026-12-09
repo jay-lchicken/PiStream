@@ -16,10 +16,10 @@ def test_audio_video_and_recovery(encrypted):
         gst = gstreamer()
     except (ImportError, ValueError):
         pytest.skip("Native GStreamer and PyGObject are unavailable.")
-    required = ("srtsrc", "srtsink", "mpegtsmux", "tsdemux", "x264enc", "avdec_h264", "avdec_aac", "voaacenc")
+    required = ("srtsrc", "srtsink", "mpegtsmux", "tsdemux", "x264enc", "avdec_h264", "avdec_aac", "voaacenc",
+                *PREVIEW_ELEMENTS)
     if set(available(gst, required)) != set(required):
-        pytest.skip("Install native SRT, codec and AAC GStreamer plugins.")
-    has_preview = len(available(gst, PREVIEW_ELEMENTS)) == len(PREVIEW_ELEMENTS)
+        pytest.skip("Install native SRT, codec, AAC and preview GStreamer plugins.")
 
     async def peers():
         return set()
@@ -37,27 +37,25 @@ def test_audio_video_and_recovery(encrypted):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         sender = Stream(Journal(), peers, demo=True)
-        receiver = Stream(Journal(), peers, demo=True)
+        receiver = Stream(Journal(), peers)
         passphrase = "test-only-srt-secret" if encrypted else ""
         source = Settings(source="test", network="127.0.0.1", srt_port=port, encoder="x264enc", width=640, height=360,
                           fps=25, video_kbps=1100, passphrase=passphrase)
-        target = Settings(role="client", render="fake", decoder="avdec_h264", remote_host="127.0.0.1", remote_port=port,
+        target = Settings(role="client", render="browser", decoder="avdec_h264", remote_host="127.0.0.1", remote_port=port,
                           retry_seconds=1, passphrase=passphrase)
         try:
             await sender.start(source)
             await wait_until(lambda: sender.state == "STREAMING", sender, receiver)
-            if has_preview:
-                await wait_until(sender.latest_preview, sender, receiver)
-                assert b64decode(sender.latest_preview()).startswith(b"\xff\xd8\xff")
+            await wait_until(sender.latest_preview, sender, receiver)
+            assert b64decode(sender.latest_preview()).startswith(b"\xff\xd8\xff")
             await receiver.start(target)
             await wait_until(lambda: receiver.stats.get("audio_buffers", 0) > 20 and receiver.stats.get("video_frames", 0) > 20, sender, receiver)
             assert receiver.stats["width"] == 640
             assert receiver.stats["height"] == 360
             assert abs(receiver.stats["av_pts_delta_ms"]) < 2000
             assert sender.stats["clients"] == 1
-            if has_preview:
-                await wait_until(receiver.latest_preview, sender, receiver)
-                assert b64decode(receiver.latest_preview()).startswith(b"\xff\xd8\xff")
+            await wait_until(receiver.latest_preview, sender, receiver)
+            assert b64decode(receiver.latest_preview()).startswith(b"\xff\xd8\xff")
             await sender.stop()
             await wait_until(lambda: receiver.state != "STREAMING", sender, receiver)
             await sender.start(source)

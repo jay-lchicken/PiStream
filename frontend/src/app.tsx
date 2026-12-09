@@ -228,18 +228,21 @@ function Source({ config, edit, hw, discovery, demo }: {
         ({ value: device.id, label: `${device.name} · ${device.network}`, disabled: !device.available }))]}
       onChange={value => { const device = discovery.devices.find(item => item.id === value); if (device?.stream_port) { edit("remote_host", device.address); edit("remote_port", device.stream_port) } }} />
     <Field label="Server address" help="LAN IP, Tailscale IP, or MagicDNS hostname"><input value={config.remote_host} onChange={event => edit("remote_host", event.target.value)} placeholder="192.168.1.10" /></Field>
-    <Select label="Renderer" value={config.render} options={[option("auto", "Automatic"), option("kms", "DRM/KMS (headless)"),
-      option("desktop", "Desktop (Wayland or X11)"), ...(demo ? [option("fake", "Test output (no display)")] : [])]}
+    <Select label="Renderer" value={config.render} options={[option("auto", "Automatic"), option("kms", "HDMI display (DRM/KMS)"),
+      option("desktop", "Desktop (Wayland or X11)"), option("browser", "Browser preview (video only)"),
+      ...(demo ? [option("fake", "Test output (no display)")] : [])]}
       onChange={value => { edit("render", value); edit("display", "auto") }} />
-    <Select label="Display" value={config.display} options={[option("auto", "Automatic"), ...choices((hw?.outputs.displays ?? []).filter(item => config.render === "auto" || config.render === item.type))]}
-      onChange={value => edit("display", value)} />
-    <Select label="Audio output" value={config.audio_output} options={[option("default", "ALSA default"), ...choices(hw?.outputs.audio ?? [])]}
-      onChange={value => edit("audio_output", value)} />
-    <Select label="Idle screen" value={config.idle_screen} options={[option("black", "Black"), option("pattern", "Test pattern"), option("off", "Off")]}
-      onChange={value => edit("idle_screen", value)} />
-    <Toggle label="Play audio" value={config.audio_enabled} onChange={value => edit("audio_enabled", value)} />
-    <Toggle label="Mute" value={config.muted} onChange={value => edit("muted", value)} />
-    <Field label={`Volume ${config.volume}%`}><input type="range" min={0} max={150} value={config.volume} onChange={event => edit("volume", Number(event.target.value))} /></Field>
+    {config.render === "browser" ? <p className="muted">Watch the incoming picture under Received video on Overview.</p> : <>
+      <Select label="Display" value={config.display} options={[option("auto", "Automatic"), ...choices((hw?.outputs.displays ?? []).filter(item => config.render === "auto" || config.render === item.type))]}
+        onChange={value => edit("display", value)} />
+      <Select label="Audio output" value={config.audio_output} options={[option("default", "ALSA default"), ...choices(hw?.outputs.audio ?? [])]}
+        onChange={value => edit("audio_output", value)} />
+      <Select label="Idle screen" value={config.idle_screen} options={[option("black", "Black"), option("pattern", "Test pattern"), option("off", "Off")]}
+        onChange={value => edit("idle_screen", value)} />
+      <Toggle label="Play audio" value={config.audio_enabled} onChange={value => edit("audio_enabled", value)} />
+      <Toggle label="Mute" value={config.muted} onChange={value => edit("muted", value)} />
+      <Field label={`Volume ${config.volume}%`}><input type="range" min={0} max={150} value={config.volume} onChange={event => edit("volume", Number(event.target.value))} /></Field>
+    </>}
   </div>
 }
 
@@ -485,7 +488,7 @@ function Wizard({ config, edit, status, hardware, discovery, tail, run, busy, re
         {index === 4 && <><Source config={config} edit={edit} hw={hardware} discovery={discovery} demo={Boolean(status?.demo)} />
           {config.role === "client" && <div className="actions"><Button variant="outline" onClick={scan}><RefreshCw size={15} />{discovery.scanning ? "Searching…" : "Find servers"}</Button></div>}</>}
         {index === 5 && <><Quality config={config} edit={edit} hw={hardware} /><Transport config={config} edit={edit} hw={hardware} /></>}
-        {index === 6 && <><p>{config.role === "server" ? "Start a stream and check its status." : "Connect to the selected server and check the display and audio."}</p>
+        {index === 6 && <><p>{config.role === "server" ? "Start a stream and check its status." : "Connect to the selected server and check the received video."}</p>
           <Rows><Row label="Media status">{status ? stateLabels[status.stream.state] : "Checking"}</Row><Row label="Codec">{status?.stream.codec}</Row></Rows>
           {status?.stream.error && <p className="notice danger">{status.stream.error}</p>}
           <div className="actions"><Button onClick={action} disabled={busy}>{status && !["IDLE", "ERROR"].includes(status.stream.state) ? "Stop test" : "Run test"}</Button></div></>}
